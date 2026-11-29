@@ -1597,19 +1597,3 @@ Secțiunile se încarcă independent: o secțiune eșuată nu blochează celelal
 | Cerere eșuată | `400` sau `404`: mesaj lângă buton și butonul rămâne „Adaugă". `401`: autentificare și apoi reîncercare. `429`: așteaptă `Retry-After` și reîncearcă. `503` sau expirarea timpului: „Nu am putut confirma salvarea" cu două acțiuni, „Verifică" (`GET /api/v1/watchlist/items?symbol=NVDA`) și „Reîncearcă" (același `POST`, idempotent). Nu se afirmă „nu s-a salvat", pentru că rezultatul este necunoscut |
 
 ---
-
-## 5. Listă de verificare
-
-- [x] Modelul datelor: entități, câmpuri cu sens, exemplu și regulă pentru valoare lipsă, relații.
-- [x] Diagrama ER Mermaid cu cardinalități și apartenența datelor; utilizatorul este identitate externă, fără tabel local.
-- [x] Informații stocate separate de valori derivate; `snake_case` stocat, `camelCase` în API, boolean direct (`active`).
-- [x] Ordonarea Acțiunilor în tendințe este definită.
-- [x] Fiecare acțiune din domeniu este asociată unui endpoint, cu parametri, validare, modele, exemple, coduri de stare și acces.
-- [x] O singură structură de erori; `400` pentru intrare invalidă.
-- [x] Proprietarul vine din autentificare, iar apartenența se verifică la fiecare operație privată.
-- [x] Listele au limite de pagină, ordonare, filtre și informații pentru pagina următoare; sunt arătate o pagină filtrată și un rezultat gol.
-- [x] Politicile comune: versiune, autentificare, paginare, `429`.
-- [x] Apelurile către Collector sunt descrise ca integrări ale serverului; cache-ul nu are endpoint-uri.
-- [x] Definiții în cod (secțiunea 3.1), dependențe și comanda de generare a `openapi.yaml` / `openapi.json`.
-- [x] Fluxul clientului cu toate endpoint-urile și stările UI.
-- [ ] Verificarea grafică în Swagger Editor și captura de ecran (secțiunea 3.3, de făcut de student).
