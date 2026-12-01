@@ -1,0 +1,2808 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Personal Investment Dashboard API",
+    "description": "\nAPI HTTP pentru clientul Personal Investment Dashboard.\n\n**Versionare.** Versiunea este în cale (`/api/v1/...`). Schimbări compatibile (rămân în v1): câmpuri noi\nîn răspuns, parametri opționali noi, endpoint-uri noi. Clientul ignoră câmpurile necunoscute și tratează o\nvaloare necunoscută de enum ca `unavailable`. Schimbări incompatibile (cale nouă `/api/v2`): eliminarea sau\nredenumirea unui câmp, schimbarea tipului sau a sensului, un parametru nou obligatoriu, schimbarea pragurilor\nde actualitate. v1 rămâne disponibil pe perioada de depreciere anunțată prin antetele `Deprecation` și `Sunset`.\n\n**Autentificare.** `Authorization: Bearer <JWT>` emis de un furnizor de identitate extern. Proprietarul datelor\nprivate este claim-ul `sub`. API-ul nu are endpoint-uri de înregistrare sau autentificare.\n\n**Paginare.** `limit` și `cursor` opac (maxim 100 pe pagină). `page.nextCursor` este null la ultima pagină.\n\n**Limite de frecvență.** La `429` clientul așteaptă `Retry-After` secunde plus un jitter, apoi reîncearcă,\ncel mult 3 ori.\n\n**Actualitatea prețurilor.** `state` este derivat din `providerTime`: `current` (până la 16 min), `stale`\n(16-20 min), `unavailable` (peste 20 min, lipsă sau delistat). Prețul lipsă nu este niciodată 0.\n",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.dashboard.example",
+      "description": "Server de bază (exemplu)"
+    }
+  ],
+  "paths": {
+    "/api/v1/stocks": {
+      "get": {
+        "tags": [
+          "Market"
+        ],
+        "summary": "Consultare piață, Acțiuni în tendințe, filtrare și căutare",
+        "description": "Un singur endpoint acoperă consultarea generală, tendințele, filtrarea și căutarea, prin parametri.\n\nRăspunsul nu conține date private și este identic pentru toți utilizatorii. Un rezultat gol este\n`200` cu `items: []`. Un preț `unavailable` este stare de date, nu eroare. Dacă între două cereri\nare loc o sincronizare, granițele paginilor se pot muta: clientul deduplică după `symbol`.",
+        "operationId": "listStocks",
+        "security": [
+          {
+            "OAuth2AuthorizationCodeBearer": [
+              "market:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Căutare după simbol (prefix) sau nume (conține), fără diferență majuscule/minuscule.",
+              "examples": [
+                "nvid"
+              ],
+              "title": "Q"
+            },
+            "description": "Căutare după simbol (prefix) sau nume (conține), fără diferență majuscule/minuscule."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SortField"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Implicit `trending`, sau `relevance` când `q` este prezent. `trending` = |changePct| descrescător, doar Acțiuni active cu preț current sau stale și avgVolume >= 100000; egalitate: avgVolume descrescător, apoi simbol crescător. `relevance` cere `q`.",
+              "title": "Sort"
+            },
+            "description": "Implicit `trending`, sau `relevance` când `q` este prezent. `trending` = |changePct| descrescător, doar Acțiuni active cu preț current sau stale și avgVolume >= 100000; egalitate: avgVolume descrescător, apoi simbol crescător. `relevance` cere `q`."
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SortOrder"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Implicit `desc` pentru marketCap și changePct, `asc` pentru symbol și name. Cu `trending` sau `relevance` (ordine fixă) dă 400.",
+              "title": "Order"
+            },
+            "description": "Implicit `desc` pentru marketCap și changePct, `asc` pentru symbol și name. Cu `trending` sau `relevance` (ordine fixă) dă 400."
+          },
+          {
+            "name": "exchange",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Exchange"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtru: bursa.",
+              "title": "Exchange"
+            },
+            "description": "Filtru: bursa."
+          },
+          {
+            "name": "sector",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtru: sector, potrivire exactă fără diferență majuscule/minuscule.",
+              "examples": [
+                "Technology"
+              ],
+              "title": "Sector"
+            },
+            "description": "Filtru: sector, potrivire exactă fără diferență majuscule/minuscule."
+          },
+          {
+            "name": "minMarketCap",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtru: capitalizare minimă, USD.",
+              "examples": [
+                1000000000000
+              ],
+              "title": "Minmarketcap"
+            },
+            "description": "Filtru: capitalizare minimă, USD."
+          },
+          {
+            "name": "maxMarketCap",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtru: capitalizare maximă, USD.",
+              "title": "Maxmarketcap"
+            },
+            "description": "Filtru: capitalizare maximă, USD."
+          },
+          {
+            "name": "minChangePct",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 1000,
+                  "minimum": -100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtru: variație zilnică minimă, %.",
+              "title": "Minchangepct"
+            },
+            "description": "Filtru: variație zilnică minimă, %."
+          },
+          {
+            "name": "maxChangePct",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 1000,
+                  "minimum": -100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtru: variație zilnică maximă, %.",
+              "title": "Maxchangepct"
+            },
+            "description": "Filtru: variație zilnică maximă, %."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Dimensiunea paginii. Implicit 20, maxim 100.",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Dimensiunea paginii. Implicit 20, maxim 100."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`page.nextCursor` din răspunsul anterior.",
+              "title": "Cursor"
+            },
+            "description": "`page.nextCursor` din răspunsul anterior."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pagină de Acțiuni active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockPage"
+                },
+                "examples": {
+                  "trendingDefault": {
+                    "summary": "trendingDefault",
+                    "value": {
+                      "items": [
+                        {
+                          "symbol": "NVDA",
+                          "companyName": "NVIDIA Corporation",
+                          "exchange": "NASDAQ",
+                          "sector": "Technology",
+                          "active": true,
+                          "marketCap": 4580000000000,
+                          "price": {
+                            "lastPrice": 188.4,
+                            "changeAbs": 5.9,
+                            "changePct": 3.23,
+                            "providerTime": "2026-12-01T14:45:00Z",
+                            "syncTime": "2026-12-01T15:00:00Z",
+                            "state": "current",
+                            "ageSeconds": 930
+                          }
+                        },
+                        {
+                          "symbol": "TSLA",
+                          "companyName": "Tesla, Inc.",
+                          "exchange": "NASDAQ",
+                          "sector": "Consumer Discretionary",
+                          "active": true,
+                          "marketCap": 1170000000000,
+                          "price": {
+                            "lastPrice": 352.1,
+                            "changeAbs": -10.7,
+                            "changePct": -2.95,
+                            "providerTime": "2026-12-01T14:45:00Z",
+                            "syncTime": "2026-12-01T15:00:00Z",
+                            "state": "current",
+                            "ageSeconds": 930
+                          }
+                        },
+                        {
+                          "symbol": "MSFT",
+                          "companyName": "Microsoft Corporation",
+                          "exchange": "NASDAQ",
+                          "sector": "Technology",
+                          "active": true,
+                          "marketCap": 3560000000000,
+                          "price": {
+                            "lastPrice": 478.3,
+                            "changeAbs": -8.9,
+                            "changePct": -1.83,
+                            "providerTime": "2026-12-01T14:42:00Z",
+                            "syncTime": "2026-12-01T14:57:00Z",
+                            "state": "stale",
+                            "ageSeconds": 1110
+                          }
+                        }
+                      ],
+                      "page": {
+                        "limit": 3,
+                        "nextCursor": "eyJrIjoxLjgzLCJ2IjoyMjAwMDAwMCwicyI6Ik1TRlQifQ",
+                        "totalItems": 4973
+                      }
+                    }
+                  },
+                  "filteredPage": {
+                    "summary": "filteredPage",
+                    "value": {
+                      "items": [
+                        {
+                          "symbol": "NVDA",
+                          "companyName": "NVIDIA Corporation",
+                          "exchange": "NASDAQ",
+                          "sector": "Technology",
+                          "active": true,
+                          "marketCap": 4580000000000,
+                          "price": {
+                            "lastPrice": 188.4,
+                            "changeAbs": 5.9,
+                            "changePct": 3.23,
+                            "providerTime": "2026-12-01T14:45:00Z",
+                            "syncTime": "2026-12-01T15:00:00Z",
+                            "state": "current",
+                            "ageSeconds": 930
+                          }
+                        },
+                        {
+                          "symbol": "MSFT",
+                          "companyName": "Microsoft Corporation",
+                          "exchange": "NASDAQ",
+                          "sector": "Technology",
+                          "active": true,
+                          "marketCap": 3560000000000,
+                          "price": {
+                            "lastPrice": 478.3,
+                            "changeAbs": -8.9,
+                            "changePct": -1.83,
+                            "providerTime": "2026-12-01T14:42:00Z",
+                            "syncTime": "2026-12-01T14:57:00Z",
+                            "state": "stale",
+                            "ageSeconds": 1110
+                          }
+                        }
+                      ],
+                      "page": {
+                        "limit": 2,
+                        "nextCursor": "eyJrIjoxLjgzLCJ2IjoyMjAwMDAwMCwicyI6Ik1TRlQifQ",
+                        "totalItems": 3
+                      }
+                    }
+                  },
+                  "emptyResult": {
+                    "summary": "emptyResult",
+                    "value": {
+                      "items": [],
+                      "page": {
+                        "limit": 20,
+                        "totalItems": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Date de intrare invalide.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "validation": {
+                    "summary": "validation",
+                    "value": {
+                      "error": {
+                        "code": "validation_error",
+                        "message": "Cererea conține valori invalide.",
+                        "details": [
+                          {
+                            "field": "limit",
+                            "issue": "trebuie să fie între 1 și 100"
+                          }
+                        ],
+                        "requestId": "req_7c1f9a"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token lipsă, invalid sau expirat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": {
+                        "code": "unauthenticated",
+                        "message": "Token lipsă, invalid sau expirat.",
+                        "requestId": "req_41aa07"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tokenul nu are scopul cerut.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "forbidden": {
+                    "summary": "forbidden",
+                    "value": {
+                      "error": {
+                        "code": "forbidden",
+                        "message": "Tokenul nu are permisiunea watchlist:write.",
+                        "requestId": "req_9d03c5"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limită de frecvență depășită. Clientul respectă Retry-After.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rateLimited": {
+                    "summary": "rateLimited",
+                    "value": {
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Prea multe cereri. Reîncearcă după Retry-After.",
+                        "requestId": "req_0f77a3"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    2
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Stocarea nu poate fi citită sau scrisă, ori rezultatul scrierii nu poate fi confirmat. Nu se returnează niciodată zero sau un preț presupus.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unavailable": {
+                    "summary": "unavailable",
+                    "value": {
+                      "error": {
+                        "code": "temporarily_unavailable",
+                        "message": "Datele nu pot fi citite acum. Reîncearcă.",
+                        "requestId": "req_a6c819"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    1
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stocks/{symbol}": {
+      "get": {
+        "tags": [
+          "Market"
+        ],
+        "summary": "Detaliile unei Acțiuni",
+        "description": "Returnează și Acțiunile delistate (`active=false`). Prețul se citește separat, de la `/price`.",
+        "operationId": "getStock",
+        "security": [
+          {
+            "OAuth2AuthorizationCodeBearer": [
+              "market:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{1,5}([.-][A-Za-z])?$",
+              "description": "Simbolul Acțiunii (fără diferență majuscule/minuscule).",
+              "examples": [
+                "NVDA"
+              ],
+              "title": "Symbol"
+            },
+            "description": "Simbolul Acțiunii (fără diferență majuscule/minuscule)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Date de referință și metrici.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockDetail"
+                },
+                "examples": {
+                  "nvda": {
+                    "summary": "nvda",
+                    "value": {
+                      "symbol": "NVDA",
+                      "companyName": "NVIDIA Corporation",
+                      "exchange": "NASDAQ",
+                      "sector": "Technology",
+                      "industry": "Semiconductors",
+                      "currency": "USD",
+                      "active": true,
+                      "listingDate": "1999-01-22",
+                      "marketCap": 4580000000000,
+                      "week52Low": 86.62,
+                      "week52High": 212.19,
+                      "avgVolume": 180000000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Date de intrare invalide.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "validation": {
+                    "summary": "validation",
+                    "value": {
+                      "error": {
+                        "code": "validation_error",
+                        "message": "Cererea conține valori invalide.",
+                        "details": [
+                          {
+                            "field": "limit",
+                            "issue": "trebuie să fie între 1 și 100"
+                          }
+                        ],
+                        "requestId": "req_7c1f9a"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token lipsă, invalid sau expirat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": {
+                        "code": "unauthenticated",
+                        "message": "Token lipsă, invalid sau expirat.",
+                        "requestId": "req_41aa07"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tokenul nu are scopul cerut.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "forbidden": {
+                    "summary": "forbidden",
+                    "value": {
+                      "error": {
+                        "code": "forbidden",
+                        "message": "Tokenul nu are permisiunea watchlist:write.",
+                        "requestId": "req_9d03c5"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Simbol necunoscut în domeniul acceptat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "notFound": {
+                    "summary": "notFound",
+                    "value": {
+                      "error": {
+                        "code": "stock_not_found",
+                        "message": "Nu există nicio Acțiune cu simbolul ZZZZ.",
+                        "requestId": "req_e5120b"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limită de frecvență depășită. Clientul respectă Retry-After.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rateLimited": {
+                    "summary": "rateLimited",
+                    "value": {
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Prea multe cereri. Reîncearcă după Retry-After.",
+                        "requestId": "req_0f77a3"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    2
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Stocarea nu poate fi citită sau scrisă, ori rezultatul scrierii nu poate fi confirmat. Nu se returnează niciodată zero sau un preț presupus.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unavailable": {
+                    "summary": "unavailable",
+                    "value": {
+                      "error": {
+                        "code": "temporarily_unavailable",
+                        "message": "Datele nu pot fi citite acum. Reîncearcă.",
+                        "requestId": "req_a6c819"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    1
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stocks/{symbol}/price": {
+      "get": {
+        "tags": [
+          "Market"
+        ],
+        "summary": "Cel mai recent preț acceptat",
+        "description": "Citește doar ultimul preț acceptat din stocare. `state=unavailable` (lipsă, delistat sau peste\n20 min) este răspuns `200` cu câmpurile de preț null; defectarea stocării este `503`.",
+        "operationId": "getStockPrice",
+        "security": [
+          {
+            "OAuth2AuthorizationCodeBearer": [
+              "market:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{1,5}([.-][A-Za-z])?$",
+              "examples": [
+                "NVDA"
+              ],
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preț cu stare derivată. Citirea nu cere nimic de la furnizor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceResponse"
+                },
+                "examples": {
+                  "current": {
+                    "summary": "current",
+                    "value": {
+                      "symbol": "NVDA",
+                      "currency": "USD",
+                      "price": {
+                        "lastPrice": 188.4,
+                        "changeAbs": 5.9,
+                        "changePct": 3.23,
+                        "providerTime": "2026-12-01T14:45:00Z",
+                        "syncTime": "2026-12-01T15:00:00Z",
+                        "state": "current",
+                        "ageSeconds": 930
+                      }
+                    }
+                  },
+                  "unavailableTooOld": {
+                    "summary": "unavailableTooOld",
+                    "value": {
+                      "symbol": "NVDA",
+                      "currency": "USD",
+                      "price": {
+                        "providerTime": "2026-12-01T14:35:00Z",
+                        "syncTime": "2026-12-01T14:50:00Z",
+                        "state": "unavailable",
+                        "ageSeconds": 1530,
+                        "unavailableReason": "tooOld"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Date de intrare invalide.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "validation": {
+                    "summary": "validation",
+                    "value": {
+                      "error": {
+                        "code": "validation_error",
+                        "message": "Cererea conține valori invalide.",
+                        "details": [
+                          {
+                            "field": "limit",
+                            "issue": "trebuie să fie între 1 și 100"
+                          }
+                        ],
+                        "requestId": "req_7c1f9a"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token lipsă, invalid sau expirat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": {
+                        "code": "unauthenticated",
+                        "message": "Token lipsă, invalid sau expirat.",
+                        "requestId": "req_41aa07"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tokenul nu are scopul cerut.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "forbidden": {
+                    "summary": "forbidden",
+                    "value": {
+                      "error": {
+                        "code": "forbidden",
+                        "message": "Tokenul nu are permisiunea watchlist:write.",
+                        "requestId": "req_9d03c5"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Simbol necunoscut în domeniul acceptat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "notFound": {
+                    "summary": "notFound",
+                    "value": {
+                      "error": {
+                        "code": "stock_not_found",
+                        "message": "Nu există nicio Acțiune cu simbolul ZZZZ.",
+                        "requestId": "req_e5120b"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limită de frecvență depășită. Clientul respectă Retry-After.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rateLimited": {
+                    "summary": "rateLimited",
+                    "value": {
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Prea multe cereri. Reîncearcă după Retry-After.",
+                        "requestId": "req_0f77a3"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    2
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Stocarea nu poate fi citită sau scrisă, ori rezultatul scrierii nu poate fi confirmat. Nu se returnează niciodată zero sau un preț presupus.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unavailable": {
+                    "summary": "unavailable",
+                    "value": {
+                      "error": {
+                        "code": "temporarily_unavailable",
+                        "message": "Datele nu pot fi citite acum. Reîncearcă.",
+                        "requestId": "req_a6c819"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    1
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stocks/{symbol}/history": {
+      "get": {
+        "tags": [
+          "Market"
+        ],
+        "summary": "Istoricul zilnic al prețurilor",
+        "description": "Nu este paginat: cel mult circa 504 puncte (2 ani de tranzacționare), ordonate crescător.\nFără istoric: `200` cu `points: []`.",
+        "operationId": "getStockHistory",
+        "security": [
+          {
+            "OAuth2AuthorizationCodeBearer": [
+              "market:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{1,5}([.-][A-Za-z])?$",
+              "examples": [
+                "NVDA"
+              ],
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HistoryRange",
+              "description": "Intervalul cerut. Implicit 1Y, maxim 2Y (retenție 730 de zile).",
+              "default": "1Y"
+            },
+            "description": "Intervalul cerut. Implicit 1Y, maxim 2Y (retenție 730 de zile)."
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Granularity",
+              "description": "Doar `1d` în v1.",
+              "default": "1d"
+            },
+            "description": "Doar `1d` în v1."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Puncte zilnice OHLCV. Exemplul este trunchiat la 2 puncte pentru lizibilitate.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceHistory"
+                },
+                "examples": {
+                  "nvda1M": {
+                    "summary": "nvda1M",
+                    "value": {
+                      "symbol": "NVDA",
+                      "currency": "USD",
+                      "range": "1M",
+                      "granularity": "1d",
+                      "points": [
+                        {
+                          "date": "2026-11-27",
+                          "open": 181.2,
+                          "high": 183.9,
+                          "low": 180.7,
+                          "close": 182.1,
+                          "volume": 98400000
+                        },
+                        {
+                          "date": "2026-11-30",
+                          "open": 182.3,
+                          "high": 184.1,
+                          "low": 181.6,
+                          "close": 182.5,
+                          "volume": 171300000
+                        }
+                      ],
+                      "lastPointDate": "2026-11-30",
+                      "sourceSyncedAt": "2026-11-30T21:35:00Z",
+                      "stale": false
+                    }
+                  },
+                  "noHistory": {
+                    "summary": "noHistory",
+                    "value": {
+                      "symbol": "NEWC",
+                      "currency": "USD",
+                      "range": "1Y",
+                      "granularity": "1d",
+                      "points": [],
+                      "stale": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Date de intrare invalide.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "validation": {
+                    "summary": "validation",
+                    "value": {
+                      "error": {
+                        "code": "validation_error",
+                        "message": "Cererea conține valori invalide.",
+                        "details": [
+                          {
+                            "field": "limit",
+                            "issue": "trebuie să fie între 1 și 100"
+                          }
+                        ],
+                        "requestId": "req_7c1f9a"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token lipsă, invalid sau expirat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": {
+                        "code": "unauthenticated",
+                        "message": "Token lipsă, invalid sau expirat.",
+                        "requestId": "req_41aa07"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tokenul nu are scopul cerut.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "forbidden": {
+                    "summary": "forbidden",
+                    "value": {
+                      "error": {
+                        "code": "forbidden",
+                        "message": "Tokenul nu are permisiunea watchlist:write.",
+                        "requestId": "req_9d03c5"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Simbol necunoscut în domeniul acceptat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "notFound": {
+                    "summary": "notFound",
+                    "value": {
+                      "error": {
+                        "code": "stock_not_found",
+                        "message": "Nu există nicio Acțiune cu simbolul ZZZZ.",
+                        "requestId": "req_e5120b"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limită de frecvență depășită. Clientul respectă Retry-After.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rateLimited": {
+                    "summary": "rateLimited",
+                    "value": {
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Prea multe cereri. Reîncearcă după Retry-After.",
+                        "requestId": "req_0f77a3"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    2
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Stocarea nu poate fi citită sau scrisă, ori rezultatul scrierii nu poate fi confirmat. Nu se returnează niciodată zero sau un preț presupus.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unavailable": {
+                    "summary": "unavailable",
+                    "value": {
+                      "error": {
+                        "code": "temporarily_unavailable",
+                        "message": "Datele nu pot fi citite acum. Reîncearcă.",
+                        "requestId": "req_a6c819"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    1
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/watchlist/items": {
+      "get": {
+        "tags": [
+          "Watchlist"
+        ],
+        "summary": "Citește Watchlist-ul propriu",
+        "description": "Proprietarul este `principal.owner_id` (claim-ul `sub`). Nu există parametru de proprietar.\nInterogarea filtrează întotdeauna după proprietar. Răspunsul nu se pune în cache partajat.",
+        "operationId": "listWatchlistItems",
+        "security": [
+          {
+            "OAuth2AuthorizationCodeBearer": [
+              "watchlist:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{1,5}([.-][A-Za-z])?$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dacă este prezent, returnează cel mult o intrare (verificare de apartenență).",
+              "examples": [
+                "NVDA"
+              ],
+              "title": "Symbol"
+            },
+            "description": "Dacă este prezent, returnează cel mult o intrare (verificare de apartenență)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Implicit 50, maxim 100.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Implicit 50, maxim 100."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`page.nextCursor` din răspunsul anterior.",
+              "title": "Cursor"
+            },
+            "description": "`page.nextCursor` din răspunsul anterior."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Intrările utilizatorului autentificat, cele mai noi primele.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistPage"
+                },
+                "examples": {
+                  "withDelisted": {
+                    "summary": "withDelisted",
+                    "value": {
+                      "items": [
+                        {
+                          "symbol": "AAPL",
+                          "companyName": "Apple Inc.",
+                          "exchange": "NASDAQ",
+                          "active": true,
+                          "addedAt": "2026-11-12T08:41:19Z",
+                          "price": {
+                            "lastPrice": 281.4,
+                            "changeAbs": 1.4,
+                            "changePct": 0.5,
+                            "providerTime": "2026-12-01T14:45:00Z",
+                            "syncTime": "2026-12-01T15:00:00Z",
+                            "state": "current",
+                            "ageSeconds": 930
+                          }
+                        },
+                        {
+                          "symbol": "OLDC",
+                          "companyName": "Old Corp Holdings",
+                          "exchange": "NYSE",
+                          "active": false,
+                          "addedAt": "2026-10-30T17:02:44Z",
+                          "price": {
+                            "state": "unavailable",
+                            "unavailableReason": "delisted"
+                          }
+                        }
+                      ],
+                      "page": {
+                        "limit": 50,
+                        "totalItems": 2
+                      }
+                    }
+                  },
+                  "symbolNotInWatchlist": {
+                    "summary": "symbolNotInWatchlist",
+                    "value": {
+                      "items": [],
+                      "page": {
+                        "limit": 50,
+                        "totalItems": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Date de intrare invalide.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "validation": {
+                    "summary": "validation",
+                    "value": {
+                      "error": {
+                        "code": "validation_error",
+                        "message": "Cererea conține valori invalide.",
+                        "details": [
+                          {
+                            "field": "limit",
+                            "issue": "trebuie să fie între 1 și 100"
+                          }
+                        ],
+                        "requestId": "req_7c1f9a"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token lipsă, invalid sau expirat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": {
+                        "code": "unauthenticated",
+                        "message": "Token lipsă, invalid sau expirat.",
+                        "requestId": "req_41aa07"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tokenul nu are scopul cerut.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "forbidden": {
+                    "summary": "forbidden",
+                    "value": {
+                      "error": {
+                        "code": "forbidden",
+                        "message": "Tokenul nu are permisiunea watchlist:write.",
+                        "requestId": "req_9d03c5"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limită de frecvență depășită. Clientul respectă Retry-After.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rateLimited": {
+                    "summary": "rateLimited",
+                    "value": {
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Prea multe cereri. Reîncearcă după Retry-After.",
+                        "requestId": "req_0f77a3"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    2
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Stocarea nu poate fi citită sau scrisă, ori rezultatul scrierii nu poate fi confirmat. Nu se returnează niciodată zero sau un preț presupus.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unavailable": {
+                    "summary": "unavailable",
+                    "value": {
+                      "error": {
+                        "code": "temporarily_unavailable",
+                        "message": "Datele nu pot fi citite acum. Reîncearcă.",
+                        "requestId": "req_a6c819"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    1
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Watchlist"
+        ],
+        "summary": "Adaugă o Acțiune în Watchlist-ul propriu",
+        "description": "Ordine: identitate, validare, permisiune, scriere. Succesul se raportează doar după confirmarea scrierii.\nCâmpurile necunoscute (de exemplu `ownerId`) sunt respinse cu `400`. Dacă confirmarea scrierii se\npierde, rezultatul este `503`: clientul verifică prin `GET /api/v1/watchlist/items?symbol=...`\nsau reîncearcă (operația este idempotentă).",
+        "operationId": "addWatchlistItem",
+        "security": [
+          {
+            "OAuth2AuthorizationCodeBearer": [
+              "watchlist:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchlistAddRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Acțiunea a fost adăugată acum.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistItem"
+                },
+                "examples": {
+                  "added": {
+                    "summary": "added",
+                    "value": {
+                      "symbol": "NVDA",
+                      "companyName": "NVIDIA Corporation",
+                      "exchange": "NASDAQ",
+                      "active": true,
+                      "addedAt": "2026-12-01T15:00:50Z",
+                      "price": {
+                        "lastPrice": 188.4,
+                        "changeAbs": 5.9,
+                        "changePct": 3.23,
+                        "providerTime": "2026-12-01T14:45:00Z",
+                        "syncTime": "2026-12-01T15:00:00Z",
+                        "state": "current",
+                        "ageSeconds": 950
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Acțiunea era deja în Watchlist: fără duplicat și fără eroare (operație idempotentă).",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "alreadyPresent": {
+                    "summary": "alreadyPresent",
+                    "value": {
+                      "symbol": "NVDA",
+                      "companyName": "NVIDIA Corporation",
+                      "exchange": "NASDAQ",
+                      "active": true,
+                      "addedAt": "2026-12-01T15:00:50Z",
+                      "price": {
+                        "lastPrice": 188.4,
+                        "changeAbs": 5.9,
+                        "changePct": 3.23,
+                        "providerTime": "2026-12-01T14:45:00Z",
+                        "syncTime": "2026-12-01T15:00:00Z",
+                        "state": "current",
+                        "ageSeconds": 950
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Date de intrare invalide.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "validation": {
+                    "summary": "validation",
+                    "value": {
+                      "error": {
+                        "code": "validation_error",
+                        "message": "Cererea conține valori invalide.",
+                        "details": [
+                          {
+                            "field": "limit",
+                            "issue": "trebuie să fie între 1 și 100"
+                          }
+                        ],
+                        "requestId": "req_7c1f9a"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token lipsă, invalid sau expirat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": {
+                        "code": "unauthenticated",
+                        "message": "Token lipsă, invalid sau expirat.",
+                        "requestId": "req_41aa07"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tokenul nu are scopul cerut.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "forbidden": {
+                    "summary": "forbidden",
+                    "value": {
+                      "error": {
+                        "code": "forbidden",
+                        "message": "Tokenul nu are permisiunea watchlist:write.",
+                        "requestId": "req_9d03c5"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Simbol necunoscut în domeniul acceptat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "notFound": {
+                    "summary": "notFound",
+                    "value": {
+                      "error": {
+                        "code": "stock_not_found",
+                        "message": "Nu există nicio Acțiune cu simbolul ZZZZ.",
+                        "requestId": "req_e5120b"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limită de frecvență depășită. Clientul respectă Retry-After.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rateLimited": {
+                    "summary": "rateLimited",
+                    "value": {
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Prea multe cereri. Reîncearcă după Retry-After.",
+                        "requestId": "req_0f77a3"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    2
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Stocarea nu poate fi citită sau scrisă, ori rezultatul scrierii nu poate fi confirmat. Nu se returnează niciodată zero sau un preț presupus.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unavailable": {
+                    "summary": "unavailable",
+                    "value": {
+                      "error": {
+                        "code": "temporarily_unavailable",
+                        "message": "Datele nu pot fi citite acum. Reîncearcă.",
+                        "requestId": "req_a6c819"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    1
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/watchlist/items/{symbol}": {
+      "delete": {
+        "tags": [
+          "Watchlist"
+        ],
+        "summary": "Elimină o Acțiune din Watchlist-ul propriu",
+        "description": "Simbol necunoscut: `404`. Simbol cunoscut, dar absent din Watchlist: tot `204`.",
+        "operationId": "removeWatchlistItem",
+        "security": [
+          {
+            "OAuth2AuthorizationCodeBearer": [
+              "watchlist:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{1,5}([.-][A-Za-z])?$",
+              "examples": [
+                "NVDA"
+              ],
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminată sau deja absentă (idempotent). Fără corp."
+          },
+          "400": {
+            "description": "Date de intrare invalide.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "validation": {
+                    "summary": "validation",
+                    "value": {
+                      "error": {
+                        "code": "validation_error",
+                        "message": "Cererea conține valori invalide.",
+                        "details": [
+                          {
+                            "field": "limit",
+                            "issue": "trebuie să fie între 1 și 100"
+                          }
+                        ],
+                        "requestId": "req_7c1f9a"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token lipsă, invalid sau expirat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "error": {
+                        "code": "unauthenticated",
+                        "message": "Token lipsă, invalid sau expirat.",
+                        "requestId": "req_41aa07"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tokenul nu are scopul cerut.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "forbidden": {
+                    "summary": "forbidden",
+                    "value": {
+                      "error": {
+                        "code": "forbidden",
+                        "message": "Tokenul nu are permisiunea watchlist:write.",
+                        "requestId": "req_9d03c5"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Simbol necunoscut în domeniul acceptat.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "notFound": {
+                    "summary": "notFound",
+                    "value": {
+                      "error": {
+                        "code": "stock_not_found",
+                        "message": "Nu există nicio Acțiune cu simbolul ZZZZ.",
+                        "requestId": "req_e5120b"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limită de frecvență depășită. Clientul respectă Retry-After.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "rateLimited": {
+                    "summary": "rateLimited",
+                    "value": {
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Prea multe cereri. Reîncearcă după Retry-After.",
+                        "requestId": "req_0f77a3"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    2
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Stocarea nu poate fi citită sau scrisă, ori rezultatul scrierii nu poate fi confirmat. Nu se returnează niciodată zero sau un preț presupus.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unavailable": {
+                    "summary": "unavailable",
+                    "value": {
+                      "error": {
+                        "code": "temporarily_unavailable",
+                        "message": "Datele nu pot fi citite acum. Reîncearcă.",
+                        "requestId": "req_a6c819"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Secunde de așteptat înainte de reîncercare.",
+                "schema": {
+                  "type": "integer",
+                  "examples": [
+                    1
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "Cod stabil, citibil de program: validation_error, unauthenticated, forbidden, stock_not_found, rate_limited, temporarily_unavailable.",
+            "examples": [
+              "validation_error"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Mesaj pentru dezvoltator, nu pentru afișare directă."
+          },
+          "details": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details",
+            "description": "Detalii pe câmp. Null când nu există."
+          },
+          "requestId": {
+            "type": "string",
+            "title": "Requestid",
+            "description": "Identificator pentru depanare.",
+            "examples": [
+              "req_7c1f9a"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "title": "ErrorBody"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field",
+            "description": "Parametrul sau câmpul invalid.",
+            "examples": [
+              "limit"
+            ]
+          },
+          "issue": {
+            "type": "string",
+            "title": "Issue",
+            "description": "Ce nu este în regulă.",
+            "examples": [
+              "trebuie să fie între 1 și 100"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "issue"
+        ],
+        "title": "ErrorDetail"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "description": "Singura structură de eroare a API-ului."
+      },
+      "Exchange": {
+        "type": "string",
+        "enum": [
+          "NYSE",
+          "NASDAQ"
+        ],
+        "title": "Exchange"
+      },
+      "Granularity": {
+        "type": "string",
+        "enum": [
+          "1d"
+        ],
+        "title": "Granularity"
+      },
+      "HistoryPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "Ziua de tranzacționare. Zilele fără tranzacționare nu au punct.",
+            "examples": [
+              "2026-11-30"
+            ]
+          },
+          "open": {
+            "type": "number",
+            "title": "Open",
+            "examples": [
+              182.3
+            ]
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "examples": [
+              184.1
+            ]
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "examples": [
+              181.6
+            ]
+          },
+          "close": {
+            "type": "number",
+            "title": "Close",
+            "examples": [
+              182.5
+            ]
+          },
+          "volume": {
+            "type": "integer",
+            "title": "Volume",
+            "description": "Volumul zilei, în acțiuni.",
+            "examples": [
+              171300000
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "title": "HistoryPoint"
+      },
+      "HistoryRange": {
+        "type": "string",
+        "enum": [
+          "1M",
+          "3M",
+          "6M",
+          "1Y",
+          "2Y"
+        ],
+        "title": "HistoryRange"
+      },
+      "PageInfo": {
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "description": "Dimensiunea paginii aplicată.",
+            "examples": [
+              20
+            ]
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor",
+            "description": "Cursor opac pentru pagina următoare. Null la ultima pagină."
+          },
+          "totalItems": {
+            "type": "integer",
+            "title": "Totalitems",
+            "description": "Valoare derivată: numărul de elemente care respectă filtrele.",
+            "examples": [
+              4973
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "limit",
+          "totalItems"
+        ],
+        "title": "PageInfo"
+      },
+      "PriceHistory": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol",
+            "examples": [
+              "NVDA"
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "examples": [
+              "USD"
+            ]
+          },
+          "range": {
+            "$ref": "#/components/schemas/HistoryRange"
+          },
+          "granularity": {
+            "$ref": "#/components/schemas/Granularity"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryPoint"
+            },
+            "type": "array",
+            "title": "Points",
+            "description": "Ordonate crescător după dată. Listă goală dacă nu există istoric."
+          },
+          "lastPointDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastpointdate",
+            "description": "Valoare derivată: data ultimului punct. Null dacă lista este goală."
+          },
+          "sourceSyncedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcesyncedat",
+            "description": "Ultima sincronizare reușită a istoricului (UTC). Null dacă nu a existat niciuna."
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "description": "True dacă răspunsul vine dintr-o copie mai veche de 10 min, în curs de reîmprospătare.",
+            "examples": [
+              false
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "currency",
+          "range",
+          "granularity",
+          "points",
+          "stale"
+        ],
+        "title": "PriceHistory"
+      },
+      "PriceResponse": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol",
+            "examples": [
+              "NVDA"
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "examples": [
+              "USD"
+            ]
+          },
+          "price": {
+            "$ref": "#/components/schemas/PriceSnapshot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "currency",
+          "price"
+        ],
+        "title": "PriceResponse"
+      },
+      "PriceSnapshot": {
+        "properties": {
+          "lastPrice": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastprice",
+            "description": "Ultimul preț acceptat, USD. Null când starea este unavailable. Lipsa nu devine niciodată 0.",
+            "examples": [
+              188.4
+            ]
+          },
+          "changeAbs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changeabs",
+            "description": "Variația zilnică absolută, USD. Null când starea este unavailable.",
+            "examples": [
+              5.9
+            ]
+          },
+          "changePct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changepct",
+            "description": "Variația zilnică în procente (3.23 înseamnă 3.23%). Null când starea este unavailable.",
+            "examples": [
+              3.23
+            ]
+          },
+          "providerTime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providertime",
+            "description": "Momentul observației la furnizor (UTC). Null dacă nu s-a primit niciodată un preț.",
+            "examples": [
+              "2026-12-01T14:45:00Z"
+            ]
+          },
+          "syncTime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synctime",
+            "description": "Momentul în care Collector a acceptat prețul (UTC).",
+            "examples": [
+              "2026-12-01T15:00:00Z"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/PriceState",
+            "description": "Valoare derivată: current (până la 16 min), stale (16-20 min), unavailable (peste 20 min, lipsă sau delistat)."
+          },
+          "ageSeconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ageseconds",
+            "description": "Valoare derivată: secunde între momentul citirii și providerTime. Null dacă providerTime lipsește.",
+            "examples": [
+              930
+            ]
+          },
+          "unavailableReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnavailableReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Prezent doar când state este unavailable."
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "PriceSnapshot",
+        "description": "Cel mai recent preț ACCEPTAT de Collector, plus starea derivată."
+      },
+      "PriceState": {
+        "type": "string",
+        "enum": [
+          "current",
+          "stale",
+          "unavailable"
+        ],
+        "title": "PriceState",
+        "description": "Stare DERIVATĂ (nu se stochează): se calculează din providerTime la fiecare citire."
+      },
+      "SortField": {
+        "type": "string",
+        "enum": [
+          "trending",
+          "relevance",
+          "symbol",
+          "name",
+          "marketCap",
+          "changePct"
+        ],
+        "title": "SortField"
+      },
+      "SortOrder": {
+        "type": "string",
+        "enum": [
+          "asc",
+          "desc"
+        ],
+        "title": "SortOrder"
+      },
+      "StockDetail": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol",
+            "examples": [
+              "NVDA"
+            ]
+          },
+          "companyName": {
+            "type": "string",
+            "title": "Companyname",
+            "examples": [
+              "NVIDIA Corporation"
+            ]
+          },
+          "exchange": {
+            "$ref": "#/components/schemas/Exchange"
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector",
+            "examples": [
+              "Technology"
+            ]
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry",
+            "examples": [
+              "Semiconductors"
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "Moneda de cotare. În v1 întotdeauna USD.",
+            "examples": [
+              "USD"
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "examples": [
+              true
+            ]
+          },
+          "listingDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listingdate",
+            "description": "Data listării. Null dacă este necunoscută.",
+            "examples": [
+              "1999-01-22"
+            ]
+          },
+          "marketCap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marketcap",
+            "examples": [
+              4580000000000
+            ]
+          },
+          "week52Low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week52Low",
+            "description": "Minimul pe 52 de săptămâni, USD. Null dacă lipsește.",
+            "examples": [
+              86.62
+            ]
+          },
+          "week52High": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week52High",
+            "description": "Maximul pe 52 de săptămâni, USD. Null dacă lipsește.",
+            "examples": [
+              212.19
+            ]
+          },
+          "avgVolume": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avgvolume",
+            "description": "Volumul mediu zilnic, în acțiuni. Null dacă lipsește.",
+            "examples": [
+              180000000
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "companyName",
+          "exchange",
+          "currency",
+          "active"
+        ],
+        "title": "StockDetail"
+      },
+      "StockPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "StockPage"
+      },
+      "StockSummary": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol",
+            "description": "Simbolul bursier, majuscule.",
+            "examples": [
+              "NVDA"
+            ]
+          },
+          "companyName": {
+            "type": "string",
+            "title": "Companyname",
+            "description": "Denumirea companiei.",
+            "examples": [
+              "NVIDIA Corporation"
+            ]
+          },
+          "exchange": {
+            "$ref": "#/components/schemas/Exchange",
+            "description": "Bursa de listare."
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector",
+            "description": "Sectorul. Null dacă furnizorul nu îl clasifică.",
+            "examples": [
+              "Technology"
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "description": "False pentru o Acțiune delistată.",
+            "examples": [
+              true
+            ]
+          },
+          "marketCap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marketcap",
+            "description": "Capitalizarea de piață, USD. Null dacă lipsește.",
+            "examples": [
+              4580000000000
+            ]
+          },
+          "price": {
+            "$ref": "#/components/schemas/PriceSnapshot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "companyName",
+          "exchange",
+          "active",
+          "price"
+        ],
+        "title": "StockSummary"
+      },
+      "UnavailableReason": {
+        "type": "string",
+        "enum": [
+          "noPriceReceived",
+          "tooOld",
+          "delisted"
+        ],
+        "title": "UnavailableReason"
+      },
+      "WatchlistAddRequest": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 1,
+            "pattern": "^[A-Za-z]{1,5}([.-][A-Za-z])?$",
+            "title": "Symbol",
+            "description": "Simbolul Acțiunii de adăugat.",
+            "examples": [
+              "NVDA"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "WatchlistAddRequest",
+        "description": "Corp de intrare. Nu conține ownerId sau addedAt: le controlează serverul.",
+        "examples": [
+          {
+            "symbol": "NVDA"
+          }
+        ]
+      },
+      "WatchlistItem": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol",
+            "examples": [
+              "AAPL"
+            ]
+          },
+          "companyName": {
+            "type": "string",
+            "title": "Companyname",
+            "examples": [
+              "Apple Inc."
+            ]
+          },
+          "exchange": {
+            "$ref": "#/components/schemas/Exchange"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "description": "False dacă Acțiunea a fost delistată; prețul este atunci unavailable.",
+            "examples": [
+              true
+            ]
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Addedat",
+            "description": "Setat de server la adăugare (UTC).",
+            "examples": [
+              "2026-11-12T08:41:19Z"
+            ]
+          },
+          "price": {
+            "$ref": "#/components/schemas/PriceSnapshot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "companyName",
+          "exchange",
+          "active",
+          "addedAt",
+          "price"
+        ],
+        "title": "WatchlistItem"
+      },
+      "WatchlistPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WatchlistItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page"
+        ],
+        "title": "WatchlistPage"
+      }
+    },
+    "securitySchemes": {
+      "OAuth2AuthorizationCodeBearer": {
+        "type": "oauth2",
+        "flows": {
+          "authorizationCode": {
+            "scopes": {
+              "market:read": "Citește date de piață (Acțiuni, prețuri, istoric).",
+              "watchlist:read": "Citește Watchlist-ul propriu.",
+              "watchlist:write": "Adaugă sau elimină Acțiuni din Watchlist-ul propriu."
+            },
+            "authorizationUrl": "https://idp.dashboard.example/authorize",
+            "tokenUrl": "https://idp.dashboard.example/token"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Market",
+      "description": "Date de piață: Acțiuni, prețuri, istoric. Fără date private."
+    },
+    {
+      "name": "Watchlist",
+      "description": "Watchlist-ul privat al utilizatorului autentificat."
+    }
+  ]
+}
