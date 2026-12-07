@@ -3,9 +3,7 @@
 | | |
 | --- | --- |
 | **Stare** | Versiune de lucru, în revizuire |
-| **Data** | 2026-12-08 |
-| **Autor** | Alex (Duca Alexandr), INFa-241 |
-| **Cititori** | Ingineri care revizuiesc și implementează aplicația |
+
 
 ---
 
